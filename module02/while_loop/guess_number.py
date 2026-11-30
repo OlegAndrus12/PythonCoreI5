@@ -2,7 +2,7 @@ import random
 
 guesses = 0
 
-guess = int(input("Guess my number between 1 and 1000: "))
+guess = int(input("Guess my number between 1 and 100: "))
 
 number = random.randint(0, 100)
 

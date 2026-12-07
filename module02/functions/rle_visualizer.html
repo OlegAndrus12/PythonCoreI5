@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RLE Pixels</title>
+<style>
+:root {
+  --bg: #f4efe6; --surface: #fff; --ink: #2a2118; --muted: #7a6c5d; --line: #e3d9cc;
+  --accent: #d9480f; --ok: #2b8a3e; --bad: #c92a2a;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1b1612; --surface: #241d17; --ink: #f1e9df; --muted: #a8998a; --line: #3d3229;
+    --accent: #ff8a4c; --ok: #69db7c; --bad: #ff8787;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1b1612; --surface: #241d17; --ink: #f1e9df; --muted: #a8998a; --line: #3d3229;
+  --accent: #ff8a4c; --ok: #69db7c; --bad: #ff8787;
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px 16px 48px; background: var(--bg); color: var(--ink); font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+.wrap { max-width: 1000px; margin: 0 auto; }
+h1 { margin: 0 0 4px; font-size: 26px; }
+.lede { margin: 0 0 16px; color: var(--muted); max-width: 70ch; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 20px; font-family: var(--mono); font-size: 13px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 14px; height: 14px; border-radius: 3px; border: 1px solid rgba(0,0,0,.15); display: inline-block; }
+
+.panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 800px) { .panels { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.panel h2 { margin: 0; font-size: 18px; }
+.panel .note { margin: 2px 0 12px; color: var(--muted); font-size: 14px; }
+
+/* image + its RLE rows side by side */
+.pic { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 460px) { .pic { grid-template-columns: minmax(0, 1fr); } }
+.grid { display: grid; grid-template-columns: repeat(15, 14px); grid-auto-rows: 14px; gap: 1px; }
+.grid i { display: block; cursor: pointer; }
+.grid i.sel { outline: 2px solid var(--ink); outline-offset: -1px; z-index: 1; }
+.rows { margin: 0; padding: 0; list-style: none; font-family: var(--mono); font-size: 12px; }
+.rows li { height: 15px; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; padding: 0 4px; border-radius: 3px; color: var(--muted); }
+.rows li.sel { background: var(--ink); color: var(--surface); }
+.rows b { font-weight: 700; }
+
+/* bits of the selected row */
+.bits { margin-top: 14px; font-family: var(--mono); font-size: 12px; }
+.bits .lbl { color: var(--muted); margin: 8px 0 4px; }
+.bits .line { display: flex; flex-wrap: wrap; gap: 3px; }
+.bits .tok { padding: 1px 3px 2px; border-bottom: 4px solid; border-radius: 2px; background: var(--bg); }
+.bits .tok small { color: var(--muted); }
+
+/* totals */
+.sum { margin-top: 16px; display: grid; gap: 6px; font-size: 14px; }
+.bar { display: grid; grid-template-columns: 44px minmax(0, 1fr) 72px; gap: 8px; align-items: center; }
+.bar .track { height: 14px; background: var(--bg); border-radius: 4px; overflow: hidden; }
+.bar .fill { height: 100%; border-radius: 4px; }
+.bar .n { font-family: var(--mono); font-size: 13px; text-align: right; }
+.verdict { margin-top: 6px; font-weight: 700; }
+.verdict.ok { color: var(--ok); }
+.verdict.bad { color: var(--bad); }
+.how { margin-top: 20px; color: var(--muted); font-size: 14px; }
+.how code { font-family: var(--mono); color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>RLE on pixels</h1>
+  <p class="lede">Each row of pixels is stored as <b>count + color</b> pairs: 5 sky pixels in a row become just "5 S". Long runs of the same color save space; when every pixel differs from its neighbour, RLE makes the file bigger. Click a row to see its bits.</p>
+  <div class="legend" id="legend"></div>
+
+  <div class="panels" id="panels"></div>
+
+  <p class="how">One pixel = <code>2 bits</code> (4 colors). One run = <code>4 bits</code> for the count (1–15) + <code>2 bits</code> for the color = <code>6 bits</code>. Each row is encoded separately, like in <code>06_rle.py</code>: <code>rle_encode("SSSSS") → "5S"</code>.</p>
+</div>
+
+<script>
+const PALETTE = {
+  S: { name: "sky",      color: "#8ecae6", bits: "00" },
+  Y: { name: "sun",      color: "#ffd60a", bits: "01" },
+  M: { name: "mountain", color: "#6c757d", bits: "10" },
+  G: { name: "grass",    color: "#52b788", bits: "11" },
+};
+const COLOR_BITS = 2, COUNT_BITS = 4;
+
+const checker = [];
+for (let r = 0; r < 10; r++) {
+  let row = "";
+  for (let c = 0; c < 15; c++) row += (r + c) % 2 ? "G" : "Y";
+  checker.push(row);
+}
+const IMAGES = [
+  {
+    title: "Landscape", note: "Big areas of one color: long runs.", selected: 7,
+    rows: [
+      "SSSSSSSSSSSSSSS",
+      "SSSSSSSSSSYYSSS",
+      "SSSSSSSSSYYYYSS",
+      "SSSSSSSSSSYYSSS",
+      "SSSSMSSSSSSSSSS",
+      "SSSMMMSSSSSMSSS",
+      "SSMMMMMSSSMMMSS",
+      "SMMMMMMMSMMMMMS",
+      "GGGGGGGGGGGGGGG",
+      "GGGGGGGGGGGGGGG",
+    ],
+  },
+  { title: "Checkerboard", note: "Every pixel differs from its neighbour: every run is 1.", selected: 0, rows: checker },
+];
+
+const $ = id => document.getElementById(id);
+const bin = (n, width) => n.toString(2).padStart(width, "0");
+
+// Same idea as rle_encode in 06_rle.py, but returns [count, color] pairs.
+function runs(row) {
+  const out = [];
+  for (const ch of row) {
+    const last = out[out.length - 1];
+    if (last && last[1] === ch) last[0]++;
+    else out.push([1, ch]);
+  }
+  return out;
+}
+
+$("legend").innerHTML = Object.entries(PALETTE).map(([k, p]) =>
+  `<span><i class="sw" style="background:${p.color}"></i>${k} = ${p.name} = ${p.bits}</span>`
+).join("");
+
+IMAGES.forEach((img, n) => {
+  const w = img.rows[0].length, h = img.rows.length;
+  const rawBits = w * h * COLOR_BITS;
+  const runCount = img.rows.reduce((s, row) => s + runs(row).length, 0);
+  const rleBits = runCount * (COUNT_BITS + COLOR_BITS);
+  const max = Math.max(rawBits, rleBits);
+  const change = Math.round((1 - rleBits / rawBits) * 100);
+
+  const panel = document.createElement("section");
+  panel.className = "panel";
+  panel.innerHTML = `
+    <h2>${img.title}</h2>
+    <p class="note">${img.note}</p>
+    <div class="pic">
+      <div class="grid">${img.rows.map((row, r) => [...row].map(ch =>
+        `<i data-r="${r}" style="background:${PALETTE[ch].color}"></i>`).join("")).join("")}</div>
+      <ol class="rows">${img.rows.map((row, r) =>
+        `<li data-r="${r}">${runs(row).map(([c, ch]) => `<b>${c}</b>${ch}`).join(" ")}</li>`).join("")}</ol>
+    </div>
+    <div class="bits"></div>
+    <div class="sum">
+      <div class="bar"><span>raw</span><span class="track"><span class="fill" style="display:block;width:${rawBits / max * 100}%;background:var(--muted)"></span></span><span class="n">${rawBits} bits</span></div>
+      <div class="bar"><span>RLE</span><span class="track"><span class="fill" style="display:block;width:${rleBits / max * 100}%;background:${change > 0 ? "var(--ok)" : "var(--bad)"}"></span></span><span class="n">${rleBits} bits</span></div>
+      <div style="color:var(--muted)">raw: ${w}×${h} pixels × ${COLOR_BITS} bits · RLE: ${runCount} runs × ${COUNT_BITS + COLOR_BITS} bits</div>
+      <div class="verdict ${change > 0 ? "ok" : "bad"}">${change > 0
+        ? `RLE is ${change}% smaller`
+        : `RLE is ${(rleBits / rawBits).toFixed(0)}× bigger`}</div>
+    </div>`;
+  $("panels").appendChild(panel);
+
+  function select(r) {
+    panel.querySelectorAll(".sel").forEach(e => e.classList.remove("sel"));
+    panel.querySelectorAll(`[data-r="${r}"]`).forEach(e => e.classList.add("sel"));
+    const row = img.rows[r];
+    const rs = runs(row);
+    const tok = (ch, text, sub) => `<span class="tok" style="border-color:${PALETTE[ch].color}">${text}${sub ? ` <small>${sub}</small>` : ""}</span>`;
+    panel.querySelector(".bits").innerHTML = `
+      <div class="lbl">row ${r + 1}, raw: ${row.length} pixels × ${COLOR_BITS} = <b>${row.length * COLOR_BITS} bits</b></div>
+      <div class="line">${[...row].map(ch => tok(ch, PALETTE[ch].bits)).join("")}</div>
+      <div class="lbl">row ${r + 1}, RLE: ${rs.length} runs × ${COUNT_BITS + COLOR_BITS} = <b>${rs.length * (COUNT_BITS + COLOR_BITS)} bits</b></div>
+      <div class="line">${rs.map(([c, ch]) => tok(ch, bin(c, COUNT_BITS) + " " + PALETTE[ch].bits, c + ch)).join("")}</div>`;
+  }
+  panel.querySelectorAll("[data-r]").forEach(e => e.onclick = () => select(+e.dataset.r));
+  select(img.selected);
+});
+</script>
+</body>
+</html>

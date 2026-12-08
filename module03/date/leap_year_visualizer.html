@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leap Year Rule</title>
+<style>
+:root {
+  --bg: #f6f3ec; --surface: #fffdf8; --ink: #1f1d1a; --muted: #6f685e; --line: #e1dace;
+  --common: #ebe5d9; --common-ink: #8a8276;
+  --leap: #2f9e44; --leap-ink: #ffffff; --leap-soft: #d6f2dc;
+  --drop: #e03131; --drop-soft: #fbe3e3;
+  --accent: #1c6fd1; --accent-soft: #dce9fb;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15130f; --surface: #1e1b16; --ink: #f1ece3; --muted: #a39a8c; --line: #3a352d;
+    --common: #2a2620; --common-ink: #7d7568;
+    --leap: #51cf66; --leap-ink: #0c1f11; --leap-soft: #1d3a24;
+    --drop: #ff8787; --drop-soft: #42201f;
+    --accent: #74b4fc; --accent-soft: #1a2f49;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15130f; --surface: #1e1b16; --ink: #f1ece3; --muted: #a39a8c; --line: #3a352d;
+  --common: #2a2620; --common-ink: #7d7568;
+  --leap: #51cf66; --leap-ink: #0c1f11; --leap-soft: #1d3a24;
+  --drop: #ff8787; --drop-soft: #42201f;
+  --accent: #74b4fc; --accent-soft: #1a2f49;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 24px 16px 48px; background: var(--bg); color: var(--ink);
+  font-family: -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 15px; line-height: 1.5;
+}
+.wrap { max-width: 760px; margin: 0 auto; }
+h1 { margin: 0 0 6px; font-size: 28px; }
+.lede { margin: 0 0 14px; color: var(--muted); }
+code, .code { font-family: var(--mono); }
+p code, .cap code, li code {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em;
+}
+.formula {
+  font-family: var(--mono); font-size: clamp(13px, 2.6vw, 17px); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; overflow-x: auto; white-space: nowrap;
+  margin-bottom: 28px;
+}
+.r1 { color: var(--leap); font-weight: 700; }
+.r2 { color: var(--drop); font-weight: 700; }
+.r3 { color: var(--accent); font-weight: 700; }
+
+section.card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  padding: 18px 16px 20px; margin-bottom: 24px;
+}
+h2 { margin: 0 0 4px; font-size: 19px; }
+.sub { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+
+/* rule chips */
+.rules { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.rule {
+  font-family: var(--mono); font-size: 13px; padding: 4px 10px; border-radius: 999px;
+  border: 1px solid var(--line); color: var(--muted); transition: all .3s;
+}
+.rule.on { color: var(--ink); border-color: currentColor; }
+.rule.on.k1 { color: var(--leap); background: var(--leap-soft); }
+.rule.on.k2 { color: var(--drop); background: var(--drop-soft); }
+.rule.on.k3 { color: var(--accent); background: var(--accent-soft); }
+
+/* the 400-year grid */
+.grid {
+  display: grid; grid-template-columns: 2.9em repeat(20, minmax(0, 1fr)); gap: 3px;
+  font-family: var(--mono);
+}
+.rowlab { font-size: 10px; color: var(--muted); align-self: center; text-align: right; padding-right: 4px; }
+.cell {
+  aspect-ratio: 1; border-radius: 3px; display: grid; place-items: center;
+  font-size: clamp(7px, 1.35vw, 10.5px); background: var(--common); color: var(--common-ink);
+  transition: background .35s, color .35s, box-shadow .35s; position: relative;
+}
+.cell.leap { background: var(--leap); color: var(--leap-ink); font-weight: 700; }
+.cell.drop { background: var(--drop-soft); color: var(--drop); box-shadow: inset 0 0 0 1.5px var(--drop); text-decoration: line-through; }
+.cell.back { background: var(--accent); color: var(--surface); font-weight: 700; box-shadow: 0 0 0 2px var(--accent-soft); }
+.cell.flash { animation: flash .9s ease-out; z-index: 1; }
+@keyframes flash { 0% { transform: scale(1.9); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+@media (max-width: 480px) { .cell { font-size: 0; } .rowlab { font-size: 8.5px; } .grid { gap: 2px; } }
+
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+.legend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; vertical-align: -1px; margin-right: 5px; }
+
+.status { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; margin-top: 16px; }
+.count { font-size: 14px; color: var(--muted); }
+.count b { font-size: 30px; color: var(--ink); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.cap { margin: 10px 0 0; min-height: 3em; }
+
+.ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+button {
+  appearance: none; cursor: pointer; font: 600 14px -apple-system, "Segoe UI", Roboto, sans-serif;
+  border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+  border-radius: 8px; padding: 7px 13px; min-height: 36px;
+}
+button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+button:disabled { opacity: .4; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+button.primary:hover { color: var(--surface); filter: brightness(1.08); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.stepno { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; margin-left: auto; }
+
+/* why panel */
+.why { margin-top: 18px; border-top: 1px dashed var(--line); padding-top: 14px; }
+.why[hidden] { display: none; }
+.why.show { animation: rise .6s ease-out; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.eq { font-family: var(--mono); font-size: 15px; margin: 4px 0 12px; }
+.bars { display: grid; gap: 10px; }
+.bar-row { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr); gap: 4px 12px; align-items: center; font-size: 13.5px; }
+.bar-row .lab b { display: block; font-family: var(--mono); font-size: 14px; }
+.bar-row .lab span { color: var(--muted); font-size: 12.5px; }
+.track { height: 12px; background: var(--common); border-radius: 6px; position: relative; overflow: hidden; }
+.track .fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 6px; transition: width 1.2s cubic-bezier(.2,.7,.2,1); }
+.note { font-size: 13.5px; color: var(--muted); margin: 12px 0 0; }
+@media (max-width: 520px) { .bar-row { grid-template-columns: minmax(0, 1fr); } }
+
+/* expression evaluator */
+.pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+.pick label { font-size: 14px; color: var(--muted); }
+.pick input {
+  font: 600 16px var(--mono); width: 6.5em; padding: 6px 8px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+}
+.chip { font-family: var(--mono); font-weight: 500; padding: 5px 10px; min-height: 32px; border-radius: 999px; }
+.chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.err { color: var(--drop); font-size: 13px; }
+
+.expr {
+  font-family: var(--mono); font-size: clamp(14px, 3vw, 20px); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 10px; padding: 18px 14px; min-height: 76px;
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 8px; text-align: center;
+}
+.part { padding: 2px 6px; border-radius: 6px; border: 1px solid transparent; white-space: nowrap; }
+.part.hot { background: var(--accent-soft); border-color: var(--accent); animation: pop .5s ease-out; }
+.part.skip { opacity: .4; text-decoration: line-through; text-decoration-thickness: 2px; }
+.part.skip.hot { background: transparent; border-style: dashed; border-color: var(--muted); }
+@keyframes pop { from { transform: translateY(-6px); opacity: .2; } to { transform: none; opacity: 1; } }
+.var { color: var(--accent); font-style: italic; }
+.num { font-weight: 700; }
+.op { color: var(--muted); }
+.kw { color: #b35c00; font-weight: 700; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .kw { color: #ffb366; } }
+:root[data-theme="dark"] .kw { color: #ffb366; }
+.paren { color: var(--muted); }
+.bool { font-weight: 700; }
+.bool.t { color: var(--leap); }
+.bool.f { color: var(--drop); }
+.expr.final .part { font-size: 1.5em; }
+.dots { display: flex; gap: 5px; margin-top: 12px; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); transition: background .2s; }
+.dots i.on { background: var(--accent); }
+
+pre.py {
+  margin: 0; font-family: var(--mono); font-size: 13.5px; background: var(--bg); border: 1px solid var(--line);
+  border-radius: 10px; padding: 12px 14px; overflow-x: auto; line-height: 1.6;
+}
+footer { color: var(--muted); font-size: 13px; margin-top: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Is it a leap year?</h1>
+  <p class="lede">One line of Python holds three calendar rules. Watch them filter 400 years, then watch Python evaluate the line for any year.</p>
+
+  <div class="formula" aria-label="The formula">
+    <span class="r1">year % 4 == 0</span> <span class="kw">and</span> (<span class="r2">year % 100 != 0</span> <span class="kw">or</span> <span class="r3">year % 400 == 0</span>)
+  </div>
+
+  <!-- 1. The sieve -->
+  <section class="card" id="sieve">
+    <h2>1. Three rules, 400 years</h2>
+    <p class="sub">Each square is one year, from 1701 to 2100. Each row is 20 years.</p>
+
+    <div class="rules" aria-hidden="true">
+      <span class="rule k1" data-k="1">% 4 == 0 → leap</span>
+      <span class="rule k2" data-k="2">% 100 == 0 → not leap</span>
+      <span class="rule k3" data-k="3">% 400 == 0 → leap again</span>
+    </div>
+
+    <div class="grid" id="grid" role="img" aria-label="Grid of the years 1701 to 2100, coloured by the leap-year rules"></div>
+
+    <div class="legend">
+      <span><i style="background:var(--common)"></i>common year, 365 days</span>
+      <span><i style="background:var(--leap)"></i>leap year, 366 days</span>
+      <span><i style="background:var(--drop-soft);box-shadow:inset 0 0 0 1.5px var(--drop)"></i>removed by rule 2</span>
+      <span><i style="background:var(--accent)"></i>brought back by rule 3</span>
+    </div>
+
+    <div class="status">
+      <div class="count"><b id="count">0</b>leap years in 400</div>
+    </div>
+    <p class="cap" id="sieveCap" aria-live="polite"></p>
+
+    <div class="ctl">
+      <button type="button" id="sPrev">◀ Back</button>
+      <button type="button" class="primary" id="sPlay">▶ Play</button>
+      <button type="button" id="sNext">Next rule ▶</button>
+      <span class="stepno" id="sStep"></span>
+    </div>
+
+    <div class="why" id="why" hidden>
+      <h2>Why these three rules?</h2>
+      <p class="sub">The Earth goes around the Sun in about 365.2422 days, not 365. The extra quarter-day has to go somewhere.</p>
+      <div class="eq">365 + 97 / 400 = <b>365.2425</b> days on average</div>
+      <div class="bars">
+        <div class="bar-row">
+          <div class="lab"><b>365.2422</b><span>the real year</span></div>
+          <div class="track"><div class="fill" data-w="100" style="background:var(--ink)"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="lab"><b>365.25</b><span>rule 1 only: 1 day off every ~128 years</span></div>
+          <div class="track"><div class="fill" data-w="100" data-over="1" style="background:var(--drop)"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="lab"><b>365.2425</b><span>all three rules: 1 day off in over 3,000 years</span></div>
+          <div class="track"><div class="fill" data-w="100" style="background:var(--leap)"></div></div>
+        </div>
+      </div>
+      <p class="note">Rule 1 alone is the Julian calendar (46 BC). By 1582 it had drifted 10 days from the seasons, so the Gregorian reform skipped 10 days (4 October was followed by 15 October) and added rules 2 and 3. The bars start at 365.24 days so the tiny differences are visible: the red one overshoots the real year by far more than the green one.</p>
+    </div>
+  </section>
+
+  <!-- 2. The evaluator -->
+  <section class="card" id="evalc">
+    <h2>2. How Python evaluates it</h2>
+    <p class="sub">Step through the expression for one year. Watch for <code>and</code> and <code>or</code> skipping the part they don't need: this is called short-circuit evaluation.</p>
+
+    <div class="pick">
+      <label for="year">year =</label>
+      <input id="year" type="number" min="1" max="9999" value="1900" inputmode="numeric">
+      <button type="button" class="chip" data-y="2024">2024</button>
+      <button type="button" class="chip" data-y="2023">2023</button>
+      <button type="button" class="chip" data-y="1900">1900</button>
+      <button type="button" class="chip" data-y="2000">2000</button>
+      <span class="err" id="err" role="alert"></span>
+    </div>
+
+    <div class="expr" id="expr" aria-live="polite"></div>
+    <p class="cap" id="evalCap" aria-live="polite"></p>
+    <div class="dots" id="dots" aria-hidden="true"></div>
+
+    <div class="ctl">
+      <button type="button" id="eFirst" aria-label="First step">⏮</button>
+      <button type="button" id="ePrev">◀ Back</button>
+      <button type="button" class="primary" id="ePlay">▶ Play</button>
+      <button type="button" id="eNext">Next ▶</button>
+      <span class="stepno" id="eStep"></span>
+    </div>
+  </section>
+
+  <!-- 3. The code -->
+  <section class="card">
+    <h2>3. The code</h2>
+    <p class="sub">From <code>05_calendar.py</code>. It gives the same answer as <code>calendar.isleap(year)</code>.</p>
+<pre class="py">def is_leap_year(year):
+    return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+
+print(is_leap_year(2024))  # True
+print(is_leap_year(2023))  # False
+print(is_leap_year(1900))  # False — divisible by 100
+print(is_leap_year(2000))  # True — divisible by 400</pre>
+  </section>
+
+  <footer>Keyboard: ← and → step through the expression.</footer>
+</div>
+
+<script>
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const $ = s => document.querySelector(s);
+
+/* ---------- 1. The sieve ---------- */
+const FIRST = 1701, N = 400, COLS = 20;
+const grid = $("#grid"), cells = [];
+for (let i = 0; i < N; i++) {
+  const y = FIRST + i;
+  if (i % COLS === 0) {
+    const lab = document.createElement("div");
+    lab.className = "rowlab";
+    lab.textContent = y;
+    grid.appendChild(lab);
+  }
+  const c = document.createElement("div");
+  c.className = "cell";
+  c.title = y;
+  c.textContent = String(y % 100).padStart(2, "0");
+  c.dataset.i = i;
+  grid.appendChild(c);
+  cells.push(c);
+}
+
+const SIEVE = [
+  { count: 0,  cap: `Start: no rules yet, so every year is a common year of 365 days.` },
+  { count: 100, cap: `<b class="r1">Rule 1</b>, <code>year % 4 == 0</code>: every 4th year gets a 29 February. That makes 100 leap years, the green columns.` },
+  { count: 96, cap: `<b class="r2">Rule 2</b>, <code>year % 100 != 0</code>: years ending in 00 are not leap years, so 1800, 1900, 2000 and 2100 drop out. 96 left.` },
+  { count: 97, cap: `<b class="r3">Rule 3</b>, <code>or year % 400 == 0</code>: a 00 year that divides by 400 is a leap year after all, so 2000 comes back. 97 leap years every 400 years.` },
+];
+
+function sieveClass(y, step) {
+  if (step < 1 || y % 4 !== 0) return "";
+  if (step >= 2 && y % 100 === 0) return step >= 3 && y % 400 === 0 ? "back" : "drop";
+  return "leap";
+}
+
+let sStep = 0, sTimer = null, countAnim = null;
+
+function animateCount(to) {
+  const el = $("#count"), from = +el.textContent;
+  cancelAnimationFrame(countAnim);
+  if (reduced || from === to) { el.textContent = to; return; }
+  const t0 = performance.now(), dur = 900;
+  const tick = t => {
+    const k = Math.min(1, (t - t0) / dur);
+    el.textContent = Math.round(from + (to - from) * k);
+    if (k < 1) countAnim = requestAnimationFrame(tick);
+  };
+  countAnim = requestAnimationFrame(tick);
+}
+
+function renderSieve(prev) {
+  cells.forEach((c, i) => {
+    const y = FIRST + i, cls = sieveClass(y, sStep);
+    const forward = sStep > prev;
+    // rule 1 sweeps across the grid; rules 2 and 3 hit a few cells at once
+    c.style.transitionDelay = (!reduced && forward && sStep === 1) ? `${i * 4}ms` : "0ms";
+    c.className = "cell" + (cls ? " " + cls : "");
+    if (forward && sStep >= 2 && y % 100 === 0 && (sStep === 2 || y % 400 === 0)) {
+      void c.offsetWidth;              // restart the animation
+      c.classList.add("flash");
+    }
+  });
+  document.querySelectorAll(".rule").forEach(r => r.classList.toggle("on", +r.dataset.k <= sStep));
+  animateCount(SIEVE[sStep].count);
+  $("#sieveCap").innerHTML = SIEVE[sStep].cap;
+  $("#sStep").textContent = `Step ${sStep} of 3`;
+  $("#sPrev").disabled = sStep === 0;
+  $("#sNext").disabled = sStep === 3;
+
+  const why = $("#why");
+  if (sStep === 3 && why.hidden) {
+    why.hidden = false;
+    why.classList.add("show");
+    // widths: scale 365.24..365.25 so the differences are visible
+    const scale = v => 15 + (v - 365.24) / 0.01 * 75;
+    const fills = why.querySelectorAll(".fill");
+    const vals = [365.2422, 365.25, 365.2425];
+    requestAnimationFrame(() => fills.forEach((f, k) => f.style.width = scale(vals[k]) + "%"));
+  } else if (sStep < 3) {
+    why.hidden = true;
+    why.querySelectorAll(".fill").forEach(f => f.style.width = "0");
+  }
+}
+
+function sGo(n) { const prev = sStep; sStep = Math.max(0, Math.min(3, n)); renderSieve(prev); }
+function sStop() { clearInterval(sTimer); sTimer = null; $("#sPlay").textContent = "▶ Play"; }
+function sPlay() {
+  if (sTimer) return sStop();
+  if (sStep === 3) sGo(0);
+  $("#sPlay").textContent = "❚❚ Pause";
+  sTimer = setInterval(() => { if (sStep >= 3) return sStop(); sGo(sStep + 1); if (sStep === 3) sStop(); }, 2600);
+}
+$("#sPlay").onclick = sPlay;
+$("#sNext").onclick = () => { sStop(); sGo(sStep + 1); };
+$("#sPrev").onclick = () => { sStop(); sGo(sStep - 1); };
+renderSieve(0);
+
+// start the sieve the first time it scrolls into view
+new IntersectionObserver((es, ob) => {
+  if (es.some(e => e.isIntersecting)) { ob.disconnect(); if (sStep === 0) sPlay(); }
+}, { threshold: 0.4 }).observe($("#grid"));
+
+/* ---------- 2. The evaluator ---------- */
+const T = b => b ? "True" : "False";
+const bool = v => `<span class="bool ${v ? "t" : "f"}">${T(v)}</span>`;
+
+function verdict(y, leap) {
+  return leap
+    ? `<b>${y} is a leap year</b>: 366 days, February has 29.`
+    : `<b>${y} is a common year</b>: 365 days, February has 28.`;
+}
+
+function buildFrames(y) {
+  const L = y % 4 === 0, B = y % 100 !== 0, C = y % 400 === 0, f = [];
+  let s = { name: true, L: 0, B: 0, C: 0, or: null, and: null, hot: null };
+  const push = (ch, cap) => { s = { ...s, ...ch }; f.push({ ...s, cap }); };
+
+  push({}, `This is the formula. <code>year</code> is a name; Python needs its value first.`);
+  push({ name: false, hot: "all" }, `Python substitutes the value: <code>year = ${y}</code>.`);
+  push({ L: 1, hot: "L" }, `It reads left to right. <code>${y} % 4</code> is the remainder after dividing by 4: <b>${y % 4}</b>.`);
+  push({ L: 2, hot: "L" }, L
+    ? `<code>0 == 0</code> → <b>True</b>: ${y} divides by 4.`
+    : `<code>${y % 4} == 0</code> → <b>False</b>: ${y} does not divide by 4.`);
+
+  if (!L) {
+    push({ B: "skip", C: "skip", hot: "R" }, `<code>False and …</code> is False whatever comes next, so Python <b>never evaluates</b> the brackets. That's a short-circuit.`);
+    push({ and: false, hot: "and" }, verdict(y, false));
+    return f;
+  }
+
+  push({ B: 1, hot: "B" }, `<code>True and …</code> depends on the right side, so Python goes into the brackets. <code>or</code> starts on its left: <code>${y} % 100</code> = <b>${y % 100}</b>.`);
+  push({ B: 2, hot: "B" }, B
+    ? `<code>${y % 100} != 0</code> → <b>True</b>: ${y} does not end in 00.`
+    : `<code>0 != 0</code> → <b>False</b>: ${y} ends in 00, a century year.`);
+
+  if (B) {
+    push({ C: "skip", hot: "C" }, `<code>True or …</code> is True whatever comes next, so Python <b>skips</b> <code>${y} % 400</code>. Another short-circuit.`);
+  } else {
+    push({ C: 1, hot: "C" }, `<code>False or …</code> depends on the right side: <code>${y} % 400</code> = <b>${y % 400}</b>.`);
+    push({ C: 2, hot: "C" }, C
+      ? `<code>0 == 0</code> → <b>True</b>: a century year that divides by 400 is still a leap year.`
+      : `<code>${y % 400} == 0</code> → <b>False</b>: ${y} does not divide by 400.`);
+  }
+
+  const R = B || C;
+  push({ or: R, hot: "or" }, `The brackets come out as <b>${T(R)}</b>.`);
+  push({ and: R, hot: "and" }, `<code>True and ${T(R)}</code> → <b>${T(R)}</b>. ` + verdict(y, R));
+  return f;
+}
+
+function cmp(y, m, op, st, name, hot) {
+  const yy = name ? `<span class="var">year</span>` : `<span class="num">${y}</span>`;
+  let inner;
+  if (st === 0 || st === "skip") inner = `${yy} <span class="op">%</span> ${m} <span class="op">${op}</span> 0`;
+  else if (st === 1) inner = `<span class="num">${y % m}</span> <span class="op">${op}</span> 0`;
+  else inner = bool(op === "==" ? y % m === 0 : y % m !== 0);
+  return `<span class="part${st === "skip" ? " skip" : ""}${hot ? " hot" : ""}">${inner}</span>`;
+}
+
+function renderExpr(y, fr) {
+  const h = k => fr.hot === "all" || fr.hot === k || (fr.hot === "R" && (k === "B" || k === "C"));
+  const box = $("#expr");
+  if (fr.and !== null) {
+    box.classList.add("final");
+    box.innerHTML = `<span class="part hot">${bool(fr.and)}</span>`;
+    return;
+  }
+  box.classList.remove("final");
+  const left = cmp(y, 4, "==", fr.L, fr.name, h("L"));
+  const right = fr.or !== null
+    ? `<span class="part hot">${bool(fr.or)}</span>`
+    : `<span class="paren">(</span>${cmp(y, 100, "!=", fr.B, fr.name, h("B"))} <span class="kw">or</span> ${cmp(y, 400, "==", fr.C, fr.name, h("C"))}<span class="paren">)</span>`;
+  box.innerHTML = `${left} <span class="kw">and</span> ${right}`;
+}
+
+let year = 1900, frames = buildFrames(year), eStep = 0, eTimer = null;
+
+function renderEval() {
+  renderExpr(year, frames[eStep]);
+  $("#evalCap").innerHTML = frames[eStep].cap;
+  $("#eStep").textContent = `Step ${eStep + 1} of ${frames.length}`;
+  $("#dots").innerHTML = frames.map((_, k) => `<i class="${k <= eStep ? "on" : ""}"></i>`).join("");
+  $("#ePrev").disabled = $("#eFirst").disabled = eStep === 0;
+  $("#eNext").disabled = eStep === frames.length - 1;
+  document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", +c.dataset.y === year));
+}
+function eGo(n) { eStep = Math.max(0, Math.min(frames.length - 1, n)); renderEval(); }
+function eStop() { clearInterval(eTimer); eTimer = null; $("#ePlay").textContent = "▶ Play"; }
+function ePlay() {
+  if (eTimer) return eStop();
+  if (eStep === frames.length - 1) eGo(0);
+  $("#ePlay").textContent = "❚❚ Pause";
+  eTimer = setInterval(() => { eGo(eStep + 1); if (eStep === frames.length - 1) eStop(); }, 2200);
+}
+function setYear(y, autoplay) {
+  const err = $("#err");
+  if (!Number.isInteger(y) || y < 1 || y > 9999) { err.textContent = "Enter a whole year from 1 to 9999."; return; }
+  err.textContent = "";
+  eStop();
+  year = y; $("#year").value = y;
+  frames = buildFrames(y); eStep = 0; renderEval();
+  if (autoplay) ePlay();
+}
+
+$("#ePlay").onclick = ePlay;
+$("#eNext").onclick = () => { eStop(); eGo(eStep + 1); };
+$("#ePrev").onclick = () => { eStop(); eGo(eStep - 1); };
+$("#eFirst").onclick = () => { eStop(); eGo(0); };
+document.querySelectorAll(".chip").forEach(c => c.onclick = () => setYear(+c.dataset.y, true));
+$("#year").addEventListener("change", e => setYear(Number(e.target.value), true));
+$("#year").addEventListener("keydown", e => { if (e.key === "Enter") setYear(Number(e.target.value), true); });
+document.addEventListener("keydown", e => {
+  if (e.target.matches("input")) return;
+  if (e.key === "ArrowRight") { eStop(); eGo(eStep + 1); }
+  if (e.key === "ArrowLeft") { eStop(); eGo(eStep - 1); }
+});
+renderEval();
+</script>
+</body>
+</html>

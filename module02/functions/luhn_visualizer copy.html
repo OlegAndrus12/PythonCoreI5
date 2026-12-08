@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Luhn Wallet</title>
+<style>
+:root {
+  --bg: #f4efe6; --ink: #2a2118; --muted: #7a6c5d; --btn: #fff; --line: #ddd2c4;
+  --wallet: #5b3a24; --wallet-edge: #3f2717;
+  --dbl: #d9480f; --ok: #2b8a3e; --bad: #c92a2a;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1b1612; --ink: #f1e9df; --muted: #a8998a; --btn: #2a221c; --line: #4a3d31;
+    --wallet: #4a2f1d; --wallet-edge: #2e1c10;
+    --dbl: #ff8a4c; --ok: #69db7c; --bad: #ff8787;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1b1612; --ink: #f1e9df; --muted: #a8998a; --btn: #2a221c; --line: #4a3d31;
+  --wallet: #4a2f1d; --wallet-edge: #2e1c10;
+  --dbl: #ff8a4c; --ok: #69db7c; --bad: #ff8787;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 24px 16px 48px; background: var(--bg); color: var(--ink);
+  font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.wrap { max-width: 540px; margin: 0 auto; }
+h1 { margin: 0 0 4px; font-size: 26px; }
+.rule { margin: 0 0 20px; color: var(--muted); font-size: 15px; }
+.rule b { color: var(--dbl); }
+
+/* brand marks, drawn with CSS */
+.visa { font: italic 900 1.9em/1 Arial, sans-serif; letter-spacing: -.02em; color: #fff; }
+.mc { display: inline-flex; }
+.mc i { width: 1.9em; height: 1.9em; border-radius: 50%; display: block; }
+.mc i:first-child { background: #eb001b; }
+.mc i:last-child { background: #f79e1b; margin-left: -.75em; mix-blend-mode: hard-light; opacity: .95; }
+.mono-name { font-weight: 800; letter-spacing: -.02em; font-size: 1.35em; }
+.mono-name small { font-weight: 400; font-size: .55em; opacity: .7; margin-left: 6px; letter-spacing: 0; }
+
+/* the wallet */
+.wallet {
+  margin-bottom: 24px; background: var(--wallet); border-radius: 18px; padding: 18px 16px 16px;
+  border-bottom: 6px solid var(--wallet-edge);
+}
+.wallet h2 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: #e9d8c4; }
+.slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.mini {
+  aspect-ratio: 1.586; border: 0; border-radius: 10px; padding: 10px; color: #fff; cursor: pointer;
+  text-align: left; display: flex; flex-direction: column; justify-content: space-between;
+  box-shadow: 0 4px 10px rgba(0,0,0,.3); transition: transform .15s;
+  font: 600 12px -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.mini:hover, .mini:focus-visible { transform: translateY(-4px); }
+.mini.on { outline: 3px solid #fff; outline-offset: 2px; }
+.mini .row { display: flex; justify-content: space-between; align-items: end; gap: 4px; }
+.mini .num { font-family: var(--mono); font-size: 10px; opacity: .85; }
+.mini .brand { font-size: 9px; }
+.mini .mono-name small { display: none; }
+
+/* the selected card, big */
+.card {
+  position: relative; width: 100%; aspect-ratio: 1.586; border-radius: 16px; padding: 6%;
+  color: #fff; box-shadow: 0 12px 30px rgba(0,0,0,.25);
+  display: flex; flex-direction: column; justify-content: space-between;
+}
+.card .top { display: flex; justify-content: space-between; align-items: center; font-size: 15px; }
+.chip { width: 44px; height: 32px; border-radius: 6px; background: linear-gradient(135deg, #f8e08e, #c9a43b); }
+.digits { display: flex; gap: 2px; font-family: var(--mono); }
+.digits .gap { width: 3%; }
+.d { flex: 1; display: grid; justify-items: center; gap: 2px; }
+.d .n { font-size: clamp(16px, 5vw, 28px); font-weight: 700; padding: 2px 0; width: 100%; text-align: center; border-radius: 6px; }
+.d .add { font-size: clamp(10px, 2.6vw, 13px); min-height: 1.4em; }
+.d.cur .n { background: #fff; color: #222; }
+.d.dbl .add { background: #fff; color: var(--dbl); border-radius: 4px; padding: 0 3px; font-weight: 700; }
+.card .bottom { display: flex; justify-content: space-between; align-items: end; font-size: 13px; letter-spacing: .05em; text-transform: uppercase; }
+.card .bottom .brand { font-size: 16px; text-transform: none; display: grid; justify-items: end; gap: 4px; }
+.card .bottom .brand small { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; opacity: .85; }
+/* light sheen across the plastic */
+.card::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(115deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,0) 38%);
+}
+.issuer { font-weight: 700; letter-spacing: .02em; }
+.nfc { width: 28px; height: 28px; opacity: .9; }
+.d .n { text-shadow: 0 1px 0 rgba(0,0,0,.45), 0 -1px 0 rgba(255,255,255,.15); }
+.d.cur .n { text-shadow: none; }
+.stamp {
+  position: absolute; top: 32%; left: 55%; transform: translate(-50%, -50%) rotate(-8deg);
+  font: 800 clamp(22px, 7vw, 40px) sans-serif; padding: 4px 18px; border: 4px solid; border-radius: 10px;
+  background: rgba(255,255,255,.92); display: none;
+}
+.stamp.ok { display: block; color: #2b8a3e; }
+.stamp.bad { display: block; color: #c92a2a; }
+
+/* debugger controls */
+.controls { margin-top: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.controls button {
+  font: 600 15px -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--btn);
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; cursor: pointer;
+}
+.controls button:hover:not(:disabled) { border-color: var(--dbl); }
+.controls button:disabled { opacity: .4; cursor: default; }
+.controls #next { background: var(--dbl); border-color: var(--dbl); color: #fff; }
+.counter { margin-left: auto; font-family: var(--mono); font-size: 13px; color: var(--muted); }
+.keys { margin-top: 6px; font-size: 12px; color: var(--muted); }
+kbd { font-family: var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; }
+
+/* explanation under the card */
+.step { margin: 16px 0 6px; min-height: 1.5em; font-size: 16px; }
+.step b { color: var(--dbl); }
+.total { font-family: var(--mono); font-size: 15px; color: var(--muted); line-height: 1.8; word-break: break-word; min-height: 1.8em; }
+.total .x { color: var(--dbl); font-weight: 700; }
+.total .sum { color: var(--ink); font-weight: 700; font-size: 18px; }
+@media (prefers-reduced-motion: reduce) { .mini { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Luhn check</h1>
+  <p class="rule">From the right, <b>double every 2nd digit</b> (if it gets over 9, subtract 9). Add everything up: if the total ends in 0, the number is valid.</p>
+
+  <div class="wallet">
+    <h2>Wallet: pick a card</h2>
+    <div class="slots" id="slots"></div>
+  </div>
+
+  <div class="card" id="card">
+    <div class="top"><span id="bank"></span><svg class="nfc" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-label="contactless"><path d="M7 9.5a3.5 3.5 0 0 1 0 5"/><path d="M11 7a7 7 0 0 1 0 10"/><path d="M15 4.5a10.5 10.5 0 0 1 0 15"/></svg></div>
+    <div class="chip"></div>
+    <div class="digits" id="digits"></div>
+    <div class="bottom"><span>Student Name<br>12/29</span><span class="brand"><span id="brand"></span><small id="kind"></small></span></div>
+    <div class="stamp" id="stamp"></div>
+  </div>
+
+  <div class="controls">
+    <button id="back">◀ Back</button>
+    <button id="next">Next ▶</button>
+    <button id="play">⏵ Play</button>
+    <button id="reset">↺ Reset</button>
+    <span class="counter" id="counter"></span>
+  </div>
+  <div class="keys"><kbd>→</kbd> next · <kbd>←</kbd> back · <kbd>Space</kbd> play / pause · <kbd>R</kbd> reset</div>
+
+  <div class="step" id="step"></div>
+  <div class="total" id="total"></div>
+</div>
+
+<script>
+// Public test numbers that payment systems publish for developers, not real cards.
+const VISA = '<span class="visa">VISA</span>';
+const MC = '<span class="mc"><i></i><i></i></span>';
+const CARDS = [
+  { bank: '<span class="mono-name">monobank<small>| Universal Bank</small></span>', kind: "world",
+    number: "5105105105105100", brand: MC, bg: "linear-gradient(135deg, #0d0d0d, #2e2e2e)" },
+  { bank: '<span class="issuer">Student Bank</span>', kind: "Platinum",
+    number: "4111111111111111", brand: VISA,
+    bg: "radial-gradient(120% 90% at 100% 0%, #3d63d6 0%, transparent 55%)," +
+        "radial-gradient(80% 70% at 0% 100%, #0a1240 0%, transparent 60%)," +
+        "repeating-linear-gradient(115deg, rgba(255,255,255,.035) 0 2px, transparent 2px 9px)," +
+        "linear-gradient(135deg, #141b5c, #1f3a9e)" },
+  // One typo: the 11th digit should be 5 (valid test number 5555 5555 5555 4444).
+  { bank: '<span class="issuer">Student Bank</span>', kind: "World",
+    number: "5555555555654444", brand: MC, bg: "linear-gradient(135deg, #2b2d42, #ff5f00)" },
+];
+const PLAY_MS = 700;
+const $ = id => document.getElementById(id);
+const group = n => n.replace(/(\d{4})(?=\d)/g, "$1 ");
+
+let card = null;  // the selected card
+let steps = [];   // one step per digit, right to left
+let k = 0;        // how many steps are done: 0 = nothing yet, n = all digits, n + 1 = verdict
+let timer = null;
+
+// ---------- wallet ----------
+CARDS.forEach((c, j) => {
+  const b = document.createElement("button");
+  b.className = "mini";
+  b.style.background = c.bg;
+  b.innerHTML = `<span>${c.bank}</span><span class="row"><span class="num">${group(c.number)}</span><span class="brand">${c.brand}</span></span>`;
+  b.onclick = () => select(j);
+  $("slots").appendChild(b);
+});
+
+function select(j) {
+  stop();
+  card = CARDS[j];
+  document.querySelectorAll(".mini").forEach((b, x) => b.classList.toggle("on", x === j));
+  $("card").style.background = card.bg;
+  $("bank").innerHTML = card.bank;
+  $("kind").textContent = card.kind;
+  $("brand").innerHTML = card.brand;
+  $("digits").innerHTML = [...card.number].map((d, i) =>
+    (i > 0 && i % 4 === 0 ? '<span class="gap"></span>' : "") +
+    `<div class="d" id="d${i}"><span class="n">${d}</span><span class="add"></span></div>`
+  ).join("");
+
+  // Precompute every step once; Next / Back only move k and redraw.
+  const n = card.number;
+  steps = [];
+  for (let position = 0; position < n.length; position++) {
+    const i = n.length - 1 - position;
+    const digit = +n[i];
+    const doubled = position % 2 === 1 ? digit * 2 : null;
+    const value = doubled === null ? digit : doubled > 9 ? doubled - 9 : doubled;
+    steps.push({ i, position, digit, doubled, value });
+  }
+  k = 0;
+  render();
+}
+
+// ---------- draw the state after k steps ----------
+function render() {
+  const n = steps.length;
+  const done = steps.slice(0, Math.min(k, n));
+
+  document.querySelectorAll(".d").forEach(d => {
+    d.className = "d";
+    d.querySelector(".add").textContent = "";
+  });
+  done.forEach(s => {
+    const d = $("d" + s.i);
+    d.querySelector(".add").textContent = s.value;
+    if (s.doubled !== null) d.classList.add("dbl");
+  });
+
+  const total = done.reduce((sum, s) => sum + s.value, 0);
+  $("total").innerHTML = done.length
+    ? done.map(s => s.doubled !== null ? `<span class="x">${s.value}</span>` : s.value).join(" + ") + ` = <span class="sum">${total}</span>`
+    : "";
+
+  const valid = total % 10 === 0;
+  $("stamp").className = "stamp" + (k === n + 1 ? (valid ? " ok" : " bad") : "");
+  $("stamp").textContent = valid ? "✓ VALID" : "✗ INVALID";
+
+  if (k === 0) {
+    $("step").innerHTML = "Press <b>Next</b> to check the last digit.";
+  } else if (k <= n) {
+    const s = steps[k - 1];
+    $("d" + s.i).classList.add("cur");
+    let text;
+    if (s.doubled === null) text = `${s.digit} stays ${s.digit}`;
+    else if (s.doubled > 9) text = `${s.digit} × 2 = ${s.doubled}, over 9 → ${s.doubled} − 9 = <b>${s.value}</b>`;
+    else text = `${s.digit} × 2 = <b>${s.value}</b>`;
+    $("step").innerHTML = `Digit ${s.position + 1} from the right: ${text}`;
+  } else {
+    $("step").innerHTML = valid
+      ? `Total ${total} ends in 0 → <b style="color:var(--ok)">valid</b>`
+      : `Total ${total} ends in ${total % 10}, not 0 → <b style="color:var(--bad)">invalid</b>`;
+  }
+
+  $("counter").textContent = `step ${k} / ${n + 1}`;
+  $("back").disabled = k === 0;
+  $("next").disabled = k === n + 1;
+  $("play").textContent = timer ? "⏸ Pause" : "⏵ Play";
+}
+
+// ---------- controls ----------
+function next() { if (k < steps.length + 1) { k++; render(); } }
+function back() { if (k > 0) { k--; render(); } }
+function stop() { clearInterval(timer); timer = null; }
+function play() {
+  if (timer) { stop(); render(); return; }
+  if (k === steps.length + 1) k = 0;  // at the end: play from the start
+  timer = setInterval(() => {
+    next();
+    if (k === steps.length + 1) stop();
+    render();
+  }, PLAY_MS);
+  render();
+}
+function reset() { stop(); k = 0; render(); }
+
+$("next").onclick = () => { stop(); next(); };
+$("back").onclick = () => { stop(); back(); };
+$("play").onclick = play;
+$("reset").onclick = reset;
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowRight") { e.preventDefault(); stop(); next(); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); stop(); back(); }
+  else if (e.key === " ") { e.preventDefault(); play(); }
+  else if (e.key === "r" || e.key === "R") reset();
+});
+
+select(0);
+</script>
+</body>
+</html>

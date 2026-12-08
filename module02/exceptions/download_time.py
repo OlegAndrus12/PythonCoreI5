@@ -9,9 +9,12 @@ Ctrl+C while typing -> KeyboardInterrupt (the user changed their mind).
 
 import time
 
+#time.sleep()
+
 BAR_WIDTH = 30
 STEPS = 20
 DEMO_SECONDS = 2  # the fake download is squeezed into 2 s, whatever the real time is
+
 
 try:
     # Only the lines that can fail go here.
@@ -28,7 +31,16 @@ except KeyboardInterrupt:
 else:
     # Runs only if nothing failed: seconds is guaranteed to exist here.
     print(f"Download time: {seconds:.1f} s ({seconds / 60:.1f} min)")
+    for step in range(STEPS):
+        done = step / STEPS
+        filled = int(BAR_WIDTH * done)
+        progres_bar = "█" * filled + "░" * (BAR_WIDTH - filled)
+        left = seconds * (1 - done)
+        print(f"\r[{progres_bar}] {done:4.0%}  {size_mb * done:.0f}/{size_mb:.0f} MB  {left:.0f} s left ", end="", flush=True)
+        time.sleep(DEMO_SECONDS)
 
+
+#\r, \n, esc, enter, \t, \b
 finally:
     # Runs always: after success, after any except, even after Ctrl+C.
     print("Download calculator closed.")

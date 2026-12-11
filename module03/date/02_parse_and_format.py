@@ -3,7 +3,7 @@ from datetime import datetime
 # strptime: string -> datetime ("string parse time")
 # strftime: datetime -> string ("string format time")
 #
-# Codes used here (every code is in ../formats.md):
+# Codes used here (every code is in "../lecture notes.html", tab «Формати»):
 # %Y 4-digit year   %y 2-digit year   %m month 01-12    %d day 01-31
 # %H hour 00-23     %M minute 00-59   %S second 00-59
 # %A weekday name   %B month name     %a / %b short names
